@@ -1,0 +1,28 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --brand-bg: #d2d3d0;        /* slate-50 */
+    --brand-text: #0f172a;      /* slate-950 */
+    --brand-text-muted: #475569; /* slate-600 */
+    --brand-secondary: #f1f5f9;  /* slate-100 */
+    --brand-accent: #a855f7;      /* purple-500 */
+  }
+
+  .dark {
+    --brand-bg: #0f172a;        /* slate-950 */
+    --brand-text: #f8fafc;      /* slate-50 */
+    --brand-text-muted: #94a3b8; /* slate-400 */
+    --brand-secondary: #1e293b;  /* slate-800 */
+    --brand-accent: #c084fc;      /* purple-400 */
+  }
+
+  html {
+    background-color: var(--brand-bg);
+    color: var(--brand-text);
+    transition-property: color, background-color, border-color, text-decoration-color, fill, stroke;
+    transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    transition-duration: 300ms;
+  }
+}
+
