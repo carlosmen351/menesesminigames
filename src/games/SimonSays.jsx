@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from 'framer-motion';
 import cn from 'classnames';
@@ -8,16 +8,15 @@ const colors = ['green', 'red', 'yellow', 'blue'];
 
 const SimonSays = () => {
   const [sequence, setSequence] = useState([]);
-  const [playerSequence, setPlayerSequence] = useState([]);
-  const [activeColor, setActiveColor] = useState(null); // Color que se está mostrando en la secuencia
-  const [gameState, setGameState] = useState('start'); // 'start', 'sequence', 'player', 'gameOver'
+  const playerSequence = useRef([]);
+  const [activeColor, setActiveColor] = useState(null);
+  const [gameState, setGameState] = useState('start');
   const [score, setScore] = useState(0);
   const [highScore, setHighScore] = useState(() => {
     const storedHighScore = localStorage.getItem('simonSaysHighScore');
     return storedHighScore ? parseInt(storedHighScore, 10) : 0;
   });
 
-  // Inicializar los sonidos usando el hook useSound
   const playGreen = useSound('simon-green.mp3');
   const playRed = useSound('simon-red.mp3');
   const playYellow = useSound('simon-yellow.mp3');
@@ -25,7 +24,6 @@ const SimonSays = () => {
   const playGameOver = useSound('game-over.mp3');
   const playRoundWin = useSound('round-win.mp3');
 
-  // Función para reproducir un sonido
   const playSound = useCallback((color) => {
     switch (color) {
       case 'green': playGreen(); break;
@@ -37,39 +35,32 @@ const SimonSays = () => {
       default: return;
     }
   }, [playGreen, playRed, playYellow, playBlue, playGameOver, playRoundWin]);
-  // Comprueba si la secuencia del jugador es incorrecta
-  const isPlayerSequenceInvalid = playerSequence.some((color, index) => sequence[index] !== color);
 
-  // Rule 2 & 3: Logic Shifting & LocalStorage Synchronization for Game Over
   const handleGameOver = useCallback((finalScore) => {
     setGameState('gameOver');
-    playSound('gameOver'); // Reproduce sonido de Game Over
-    setHighScore(prevHighScore => { // Rule 1: Functional update
+    playSound('gameOver');
+    setHighScore(prevHighScore => {
       if (finalScore > prevHighScore) {
         localStorage.setItem('simonSaysHighScore', finalScore.toString());
         return finalScore;
       }
       return prevHighScore;
     });
-  }, [playSound]); // score is removed from dependencies as it's passed as an argument
+  }, [playSound]);
 
-  // Añade un color aleatorio a la secuencia
   const addToSequence = useCallback(() => {
     const newColor = colors[Math.floor(Math.random() * 4)];
-    setSequence(prev => [...prev, newColor]); // Rule 1: Functional update
-  }, []); // Rule 1: setSequence is stable, so it can be removed from dependencies
+    setSequence(prev => [...prev, newColor]);
+  }, []);
 
   const startGame = () => {
     setSequence([]);
-    setPlayerSequence([]);
+    playerSequence.current = [];
     setScore(0);
-    // Añade el primer color para el nuevo juego y luego transiciona al estado 'sequence'
     setSequence([colors[Math.floor(Math.random() * 4)]]);
     setGameState('sequence');
   };
 
-
-  // Muestra la secuencia de colores al jugador
   useEffect(() => {
     if (gameState === 'sequence' && sequence.length > 0) {
       let isMounted = true;
@@ -77,54 +68,54 @@ const SimonSays = () => {
         if (!isMounted) return;
         if (index < sequence.length) {
           setActiveColor(sequence[index]);
-          playSound(sequence[index]); // Reproduce el sonido del color activo usando la función playSound refactorizada
+          playSound(sequence[index]);
           setTimeout(() => {
             if (!isMounted) return;
             setActiveColor(null);
             setTimeout(() => showSequence(index + 1), 250);
           }, 500);
         } else {
-          // Después de mostrar la secuencia completa, permite la entrada del jugador
           setGameState('player');
         }
       };
-      // Pequeño retraso antes de empezar a mostrar la secuencia para que el jugador se prepare
       const initialDelay = setTimeout(() => {
         showSequence(0);
-      }, 1000); // Retraso de 1 segundo antes de mostrar la secuencia
+      }, 1000);
       return () => {
         isMounted = false;
         clearTimeout(initialDelay);
       };
     }
   }, [sequence, gameState, playSound]);
-
-  // Maneja el clic del jugador en un color
-  const handleColorClick = (color) => {
+  
+  const handleColorClick = useCallback((color) => {
     if (gameState !== 'player') return;
-    playSound(color); // Reproduce el sonido del color clicado
+    playSound(color);
 
-    setPlayerSequence(prevPlayerSequence => { // Rule 1: Functional update
-      const newPlayerSequence = [...prevPlayerSequence, color];
+    playerSequence.current.push(color);
+    const isInvalid = playerSequence.current.some((c, index) => sequence[index] !== c);
 
-      // Check if the current click makes the sequence invalid
-      const isInvalid = newPlayerSequence.some((c, index) => sequence[index] !== c);
+    if (isInvalid) {
+      handleGameOver(score);
+      playerSequence.current = [];
+      return;
+    }
 
-      if (isInvalid) {
-        handleGameOver(score); // Rule 2 & 3: Call handleGameOver directly, passing current score
-        return []; // Reset player sequence on game over
-      }
+    if (playerSequence.current.length === sequence.length) {
+      playSound('roundWin');
+      setScore(prev => prev + 1);
+      addToSequence();
+      setGameState('sequence');
+      playerSequence.current = [];
+    }
+  }, [gameState, playSound, score, sequence, handleGameOver, addToSequence]);
 
-      // If the player sequence is valid so far, check if the round is complete
-      if (newPlayerSequence.length === sequence.length) {
-        playSound('roundWin'); // Reproduce sonido de ronda ganada
-        setScore(prev => prev + 1); // Increment score
-        addToSequence(); // Add a new color for the next round
-        setGameState('sequence'); // Transition to 'sequence' state to show the new sequence
-        return []; // Reset player sequence for the next round
-      }
-      return newPlayerSequence;
-    });
+
+  const colorClasses = {
+    green: 'bg-emerald-500 border-emerald-700',
+    red: 'bg-rose-500 border-rose-700',
+    yellow: 'bg-amber-400 border-amber-600',
+    blue: 'bg-sky-500 border-sky-700',
   };
 
   return (
@@ -139,7 +130,7 @@ const SimonSays = () => {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             onClick={startGame}
-            className="px-8 py-4 bg-green-500 text-white font-bold rounded-full hover:bg-green-700 transition-colors mb-8"
+            className="px-8 py-4 bg-brand-accent text-white font-bold rounded-full hover:brightness-110 transition-all mb-8"
           >
             Start Game
           </motion.button>
@@ -150,13 +141,13 @@ const SimonSays = () => {
             initial={{ opacity: 0, scale: 0.8 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.8 }}
-            className="flex flex-col items-center mb-8 p-6 bg-red-600 dark:bg-red-800 rounded-lg shadow-lg text-white"
+            className="flex flex-col items-center mb-8 p-6 bg-brand-secondary rounded-lg border border-brand-accent shadow-lg text-brand-text"
           >
             <p className="text-4xl font-bold mb-4">¡Game Over!</p>
             <p className="text-2xl mb-4">Tu puntuación: {score}</p>
             <button
               onClick={startGame}
-              className="px-8 py-4 bg-blue-500 text-white font-bold rounded-full hover:bg-blue-700 transition-colors"
+              className="px-8 py-4 bg-brand-accent text-white font-bold rounded-full hover:brightness-110 transition-colors"
             >
               Play Again
             </button>
@@ -165,42 +156,31 @@ const SimonSays = () => {
       </AnimatePresence>
 
       <div className="grid grid-cols-2 gap-4 my-8 w-full max-w-xs sm:max-w-sm md:max-w-md">
-        {colors.map((color) => (
-          <div
-            key={color}
-            onClick={() => handleColorClick(color)}
-            className={cn(
-              "w-full aspect-square rounded-lg cursor-pointer transition-all duration-200 border-4", // Responsive sizing
-              // Colores base y hover (estado por defecto cuando no está activo y no deshabilitado)
-              {
-                'border-green-800 bg-green-600 hover:bg-green-500': color === 'green',
-                'border-red-800 bg-red-600 hover:bg-red-500': color === 'red',
-                'border-yellow-800 bg-yellow-600 hover:bg-yellow-500': color === 'yellow',
-                'border-blue-800 bg-blue-600 hover:bg-blue-500': color === 'blue',
-              },
-              // Estado inactivo (cuando no es el color activo)
-              {
-                'opacity-50': activeColor !== color,
-              },
-              // Estado activo (sobrescribe la opacidad inactiva y el fondo base)
-              {
-                'scale-110': activeColor === color, // Escala aumentada
-                'shadow-[0_0_20px_5px_rgba(74,222,128,0.7)] bg-green-400': activeColor === 'green', // Resplandor y fondo más brillante
-                'shadow-[0_0_20px_5px_rgba(248,113,113,0.7)] bg-red-400': activeColor === 'red',
-                'shadow-[0_0_20px_5px_rgba(252,211,77,0.7)] bg-yellow-300': activeColor === 'yellow',
-                'shadow-[0_0_20px_5px_rgba(96,165,250,0.7)] bg-blue-400': activeColor === 'blue',
-              },
-              // Estado deshabilitado (sobrescribe todo lo demás si aplica)
-              {
-                'pointer-events-none opacity-50': (gameState !== 'player' || gameState === 'gameOver'),
-              }
-            )}
-          ></div>
-        ))}
+        {colors.map((color) => {
+          const isActive = activeColor === color;
+          const isResting = gameState !== 'player' && !isActive;
+
+          return (
+            <div
+              key={color}
+              onClick={() => handleColorClick(color)}
+              className={cn(
+                "w-full aspect-square rounded-lg cursor-pointer transition-all duration-200 border-4",
+                colorClasses[color],
+                {
+                  'scale-105 brightness-125 border-solid border-white/50': isActive,
+                  'grayscale-[0.4] opacity-80': isResting,
+                  'hover:brightness-125': gameState === 'player', // Efecto hover solo cuando es el turno del jugador
+                  'pointer-events-none': gameState !== 'player',
+                }
+              )}
+            ></div>
+          );
+        })}
       </div>
 
-      {!isPlayerSequenceInvalid && gameState === 'sequence' && <p className="text-xl">Watch the sequence...</p>}
-      {!isPlayerSequenceInvalid && gameState === 'player' && <p className="text-xl">Your turn!</p>}
+      {gameState === 'sequence' && <p className="text-xl">Watch the sequence...</p>}
+      {gameState === 'player' && <p className="text-xl">Your turn!</p>}
     </div>
   );
 };

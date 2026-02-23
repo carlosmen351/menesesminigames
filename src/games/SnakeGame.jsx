@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { ArrowUp, ArrowDown, ArrowLeft, ArrowRight } from 'lucide-react';
 // eslint-disable-next-line no-unused-vars
 import { motion, AnimatePresence } from 'framer-motion';
 // Dimensiones del tablero de juego
-import useSound from '../hooks/useSound'; // Importar el nuevo hook
+import useSound from '../hooks/useSound';
 const BOARD_SIZE = 20;
 // Velocidad inicial del juego en milisegundos
 const INITIAL_GAME_SPEED = 200;
@@ -74,15 +75,12 @@ const SnakeGame = () => {
     setScore(0);
     setGameSpeed(INITIAL_GAME_SPEED);
     setGameStarted(true);
-    // Load high score from localStorage
-     
     const storedHighScore = localStorage.getItem('snakeHighScore');
     if (storedHighScore) {
       setHighScore(parseInt(storedHighScore, 10));
     }
   };
 
-  // Guardar la puntuación más alta si se supera
   useEffect(() => {
     if (gameOver && score > highScore) {
       localStorage.setItem('snakeHighScore', score.toString());
@@ -137,31 +135,42 @@ const SnakeGame = () => {
     setSnake(newSnake);  
   }, [snake, direction, food, gameOver, gameStarted, generateFood, playFoodEat, playGameOverSound]);
 
-  // Maneja los eventos del teclado para cambiar la dirección
-  const handleKeyDown = useCallback((e) => {
+  // Maneja la lógica para cambiar la dirección
+  const changeDirection = useCallback((newDirection) => {
     if (!gameStarted) return;
 
+    const isOpposite = (dir1, dir2) => {
+      return dir1.x === -dir2.x && dir1.y === -dir2.y;
+    };
+
+    if (!isOpposite(direction, newDirection)) {
+      setDirection(newDirection);
+    }
+  }, [gameStarted, direction]);
+
+  // Maneja los eventos del teclado para cambiar la dirección
+  const handleKeyDown = useCallback((e) => {
     switch (e.key) {
       case 'ArrowUp':
       case 'w':
-        if (direction !== DIRECTIONS.DOWN) setDirection(DIRECTIONS.UP);
+        changeDirection(DIRECTIONS.UP);
         break;
       case 'ArrowDown':
       case 's':
-        if (direction !== DIRECTIONS.UP) setDirection(DIRECTIONS.DOWN);
+        changeDirection(DIRECTIONS.DOWN);
         break;
       case 'ArrowLeft':
       case 'a':
-        if (direction !== DIRECTIONS.RIGHT) setDirection(DIRECTIONS.LEFT);
+        changeDirection(DIRECTIONS.LEFT);
         break;
       case 'ArrowRight':
       case 'd':
-        if (direction !== DIRECTIONS.LEFT) setDirection(DIRECTIONS.RIGHT);
+        changeDirection(DIRECTIONS.RIGHT);
         break;
       default:
         break;
     }
-  }, [direction, gameStarted]);
+  }, [changeDirection]);
 
   // Agrega y remueve el event listener para el teclado
   useEffect(() => {
@@ -175,9 +184,11 @@ const SnakeGame = () => {
   useInterval(moveSnake, gameSpeed);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-brand-bg text-brand-text p-4">
-      <h1 className="text-5xl font-bold mb-8">Snake Game</h1>
-      <div className="mb-4 text-2xl">Puntuación: {score} | Puntuación Máxima: {highScore}</div>
+    <div className="flex flex-col items-center justify-between h-screen bg-brand-bg text-brand-text p-4">
+      <div className="flex flex-col items-center">
+        <h1 className="text-5xl font-bold mb-2">Snake Game</h1>
+        <div className="mb-4 text-2xl">Puntuación: {score} | Puntuación Máxima: {highScore}</div>
+      </div>
       
       {!gameStarted && !gameOver && (
         <button
@@ -200,36 +211,69 @@ const SnakeGame = () => {
         </div>
       )}
 
-      <div
-        className="grid border-2 border-slate-300 dark:border-slate-700 w-[90vw] h-[90vw] max-w-[min(400px,90vw)] max-h-[min(400px,90vw)]" // Responsive sizing
-        style={{
-          // Usa 1fr para celdas de grid responsivas dentro del contenedor de tablero responsivo
-          gridTemplateColumns: `repeat(${BOARD_SIZE}, 1fr)`,
-          gridTemplateRows: `repeat(${BOARD_SIZE}, 1fr)`,
-        }}
-      >
-        {/* Renderiza la serpiente */}
-        {snake.map((segment, index) => (
+      <div className="flex-grow flex items-center justify-center w-full">
+        <div
+          className="grid border-2 border-slate-300 dark:border-slate-700 w-[90vw] h-[90vw] max-w-[min(400px,90vw)] max-h-[min(400px,90vw)]" // Responsive sizing
+          style={{
+            // Usa 1fr para celdas de grid responsivas dentro del contenedor de tablero responsivo
+            gridTemplateColumns: `repeat(${BOARD_SIZE}, 1fr)`,
+            gridTemplateRows: `repeat(${BOARD_SIZE}, 1fr)`,
+          }}
+        >
+          {/* Renderiza la serpiente */}
+          {snake.map((segment, index) => (
+            <div
+              key={index}
+              className={`bg-green-500 ${index === 0 ? 'rounded-sm' : 'rounded-full'}`}
+              style={{
+                gridColumnStart: segment.x + 1,
+                gridRowStart: segment.y + 1,
+              }}
+            ></div>
+          ))}
+
+          {/* Renderiza la comida */}
           <div
-            key={index}
-            className={`bg-green-500 ${index === 0 ? 'rounded-sm' : 'rounded-full'}`}
+            className="bg-red-500 rounded-full"
             style={{
-              gridColumnStart: segment.x + 1,
-              gridRowStart: segment.y + 1,
+              gridColumnStart: food.x + 1,
+              gridRowStart: food.y + 1,
             }}
           ></div>
-        ))}
-
-        {/* Renderiza la comida */}
-        <div
-          className="bg-red-500 rounded-full"
-          style={{
-            gridColumnStart: food.x + 1,
-            gridRowStart: food.y + 1,
-          }}
-        ></div>
         </div>
       </div>
+      
+      {/* Controles Táctiles - Cruceta Clásica */}
+      <div className="grid grid-cols-3 gap-2 w-fit mx-auto mt-4 lg:hidden">
+        {/* Fila 1 */}
+        <button 
+          onClick={() => changeDirection(DIRECTIONS.UP)} 
+          className="col-start-2 w-16 h-16 rounded-full bg-brand-secondary flex justify-center items-center active:scale-90 active:bg-brand-accent transition-transform"
+        >
+          <ArrowUp className="h-10 w-10" />
+        </button>
+        
+        {/* Fila 2 */}
+        <button 
+          onClick={() => changeDirection(DIRECTIONS.LEFT)} 
+          className="col-start-1 row-start-2 w-16 h-16 rounded-full bg-brand-secondary flex justify-center items-center active:scale-90 active:bg-brand-accent transition-transform"
+        >
+          <ArrowLeft className="h-10 w-10" />
+        </button>
+        <button 
+          onClick={() => changeDirection(DIRECTIONS.DOWN)} 
+          className="col-start-2 row-start-2 w-16 h-16 rounded-full bg-brand-secondary flex justify-center items-center active:scale-90 active:bg-brand-accent transition-transform"
+        >
+          <ArrowDown className="h-10 w-10" />
+        </button>
+        <button 
+          onClick={() => changeDirection(DIRECTIONS.RIGHT)} 
+          className="col-start-3 row-start-2 w-16 h-16 rounded-full bg-brand-secondary flex justify-center items-center active:scale-90 active:bg-brand-accent transition-transform"
+        >
+          <ArrowRight className="h-10 w-10" />
+        </button>
+      </div>
+    </div>
   );
 };
 
